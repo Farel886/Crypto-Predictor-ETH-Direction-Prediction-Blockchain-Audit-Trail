@@ -304,7 +304,7 @@ The project includes two evaluation approaches to demonstrate the importance of 
 
 | Metric | Result |
 |---|---:|
-| Test Period | 2025-04-06 – 2026-07-30 |
+| Test Period | 2025-04-06 – 2026-12-31 |
 | Strategy Return | -36.86% |
 | Buy & Hold Return | +21.84% |
 | Difference | -58.69% |
