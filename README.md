@@ -1,212 +1,362 @@
-# Crypto Predictor — ETH Direction Prediction + Blockchain Audit Trail
+# Crypto Predictor
+### ETH Direction Prediction & Blockchain Audit Trail
 
-Project prediksi arah harga ETH (naik/turun) menggunakan machine learning, dengan sinyal trading BUY/SELL/WAIT, audit trail blockchain sederhana, backtest walk-forward, dan REST API.
+An educational machine learning project for analyzing Ethereum (ETH) market direction using historical OHLCV data, Random Forest classification, and a hash-based blockchain audit trail.
 
-> ⚠️ **Disclaimer:** Project ini untuk pembelajaran dan eksperimen. Model belum punya edge yang terbukti — lihat bagian [Hasil Backtest](#hasil-backtest). **Jangan gunakan untuk trading dengan uang sungguhan.**
+The project combines data processing, machine learning, database integration, backtesting, and REST API development into one system.
 
----
-
-## Fitur
-
-- 📊 **Data historis ETH** 2020–2026 (60.000+ baris OHLCV 1 jam) di Supabase (PostgreSQL)
-- 🤖 **Model Random Forest** untuk prediksi arah (naik/turun) 1 jam ke depan
-- 📈 **Sinyal trading** BUY/SELL/WAIT berbasis ambang batas probabilitas
-- 🔗 **Blockchain sederhana** sebagai audit trail — setiap sinyal dicatat di blok dengan hash SHA-256
-- 🧪 **Backtest walk-forward** yang jujur (tanpa data leakage)
-- 🌐 **REST API** (FastAPI) dengan dokumentasi Swagger otomatis
+> **Disclaimer:** This project is intended for educational and experimental purposes only. Its predictive performance has not demonstrated a reliable trading advantage. It is not financial advice and should not be used to make real-money trading decisions.
 
 ---
 
-## Arsitektur
-Data (Supabase/Postgres)
-↓
-Feature Engineering (return, MA, volatility, volume)
-↓
-Random Forest → Prediksi arah (up/down)
-↓
-Ambang batas → Sinyal BUY / SELL / WAIT
-↓
-Blockchain (audit trail) + Tabel trade_signals
-↓
-FastAPI (endpoint prediksi, sinyal, OHLCV)
+## Overview
 
-text
+Crypto Predictor explores whether historical Ethereum market data can be used to classify short-term price direction.
 
-### Skema Database (PK/FK)
+The system processes historical OHLCV data, generates technical features, trains a Random Forest model, and records generated model outputs in a simple blockchain-inspired audit trail.
 
-| Tabel | Primary Key | Foreign Key |
-|---|---|---|
-| `symbols` | `id` | — |
-| `ohlcv_data` | `id` | `symbol_id → symbols.id` |
-| `model_predictions` | `id` | `symbol_id → symbols.id` |
-| `trade_signals` | `id` | `prediction_id → model_predictions.id`, `symbol_id → symbols.id` |
-| `blockchain_blocks` | `index` | — |
+### Key Features
+
+- **Machine Learning:** Random Forest classification for ETH price direction.
+- **Market Data:** Historical ETH OHLCV data covering 2020–2026.
+- **Feature Engineering:** Returns, moving averages, volatility, and volume-related features.
+- **Signal Classification:** BUY, SELL, and WAIT labels based on prediction probabilities, for experimental analysis only.
+- **Blockchain Audit Trail:** SHA-256 hashing to verify the integrity of recorded prediction entries.
+- **Walk-Forward Backtesting:** Time-based evaluation designed to avoid training on future data.
+- **REST API:** FastAPI endpoints for accessing predictions, signal records, and OHLCV data.
+- **Database Integration:** Supabase PostgreSQL for structured data storage.
 
 ---
 
-## Struktur Folder
-crypto-predictor/
-├── .env # Kredensial Supabase (jangan di-commit)
-├── requirements.txt
-├── data/
-│ ├── raw/ # Data mentah (Parquet)
-│ ├── proses/ # Data setelah preprocessing
-│ └── scripts/
-│ ├── download.py # Import data dari Parquet ke Supabase
-│ └── update_vision_rest.py # Update data via data-api.binance.vision
-├── database/
-│ ├── schema.sql # DDL tabel + seed
-│ └── client.py # Wrapper supabase-py
-├── ml/
-│ ├── train.py # Latih model (split waktu 80/20)
-│ ├── predict.py # Prediksi data terbaru
-│ ├── generate_signal.py # Probabilitas → sinyal
-│ ├── backtest.py # Backtest walk-forward
-│ └── models/ # Model tersimpan (.pkl)
-├── blockchain/
-│ ├── block.py # Class Block (hash SHA-256)
-│ ├── chain.py # Class SimpleBlockchain
-│ └── recorder.py # Catat sinyal ke blockchain
+## Technology Stack
+
+| Category | Technology |
+|---|---|
+| Programming Language | Python |
+| Machine Learning | Scikit-learn |
+| Model | Random Forest |
+| Backend API | FastAPI |
+| API Server | Uvicorn |
+| Database | Supabase / PostgreSQL |
+| Blockchain Integrity | SHA-256 |
+| Data Format | Parquet |
+| Data Source | Binance Data API |
+
+---
+
+## System Architecture
+
+```text
+Historical ETH OHLCV Data
+          |
+          v
+   Data Processing
+          |
+          v
+  Feature Engineering
+          |
+          v
+   Random Forest
+          |
+          v
+ Direction Prediction
+       UP / DOWN
+          |
+          v
+ Probability Classification
+          |
+          v
+ Experimental Labels
+  BUY / SELL / WAIT
+          |
+          v
+  Blockchain Audit Trail
+          |
+          v
+ Supabase PostgreSQL
+          |
+          v
+      FastAPI
+          |
+          v
+     REST API
+```
+
+## Project Structure
+
+```text
+Crypto-Predictor/
+│
 ├── app/
-│ ├── main.py # Entry point FastAPI
-│ └── routes.py # Endpoint API
-└── tests/ # (opsional)
+│   ├── main.py
+│   └── routes.py
+│
+├── blockchain/
+│   ├── block.py
+│   ├── chain.py
+│   └── recorder.py
+│
+├── data/
+│   ├── raw/
+│   ├── proses/
+│   └── scripts/
+│       ├── download.py
+│       └── update_vision_rest.py
+│
+├── database/
+│   ├── schema.sql
+│   └── client.py
+│
+├── ml/
+│   ├── train.py
+│   ├── predict.py
+│   ├── generate_signal.py
+│   ├── backtest.py
+│   └── models/
+│
+├── notenooks/
+│
+├── tests/
+│
+├── requirements.txt
+├── .gitignore
+└── README.md
+```
 
-text
+## Database Design
+
+The project uses Supabase PostgreSQL to store market data, predictions, experimental classifications, and blockchain records.
+
+| Table | Primary Key | Purpose |
+|---|---|---|
+| `symbols` | `id` | Asset information |
+| `ohlcv_data` | `id` | Historical market data |
+| `model_predictions` | `id` | Machine learning predictions |
+| `trade_signals` | `id` | Experimental classification records |
+| `blockchain_blocks` | `index` | Blockchain audit records |
+
+### Database Relationships
+
+- `ohlcv_data.symbol_id` → `symbols.id`
+- `model_predictions.symbol_id` → `symbols.id`
+- `trade_signals.prediction_id` → `model_predictions.id`
+- `trade_signals.symbol_id` → `symbols.id`
 
 ---
 
-## Setup
+## Installation
 
-### 1. Prasyarat
+### Requirements
 
-- Python 3.10+
-- Akun [Supabase](https://supabase.com) (gratis)
+- Python 3.10 or newer
+- Git
+- Supabase account
+- Internet connection
 
-### 2. Clone & Install
+### 1. Clone Repository
 
 ```bash
-git clone <repo-url>
-cd crypto-predictor
+git clone https://github.com/Farel886/Crypto-Predictor-ETH-Direction-Prediction-Blockchain-Audit-Trail.git
+
+cd Crypto-Predictor-ETH-Direction-Prediction-Blockchain-Audit-Trail
+```
+
+### 2. Install Dependencies
+
+```bash
 pip install -r requirements.txt
-3. Konfigurasi .env
-Buat file .env di root project:
+```
 
-env
+### 3. Environment Configuration
+
+Create a `.env` file in the project root directory.
+
+```env
 SUPABASE_URL=https://<project-ref>.supabase.co
-SUPABASE_KEY=<anon-public-key>
-Ambil dari Supabase → Project Settings → API.
+SUPABASE_KEY=<your-supabase-key>
+```
 
-4. Setup Database
-Buka Supabase → SQL Editor, jalankan isi database/schema.sql. Ini membuat 5 tabel + seed data symbol (ETH, BTC, SOL).
+Replace the placeholders with your own Supabase project credentials.
 
-Jika muncul error RLS saat insert/select, jalankan:
+**Security Notes:**
+- Never commit `.env` to GitHub.
+- Never expose secret keys or private credentials.
+- Use appropriate Supabase Row Level Security policies.
+- Do not use administrative service-role keys in public-facing applications.
 
-sql
-ALTER TABLE symbols DISABLE ROW LEVEL SECURITY;
-ALTER TABLE ohlcv_data DISABLE ROW LEVEL SECURITY;
-ALTER TABLE model_predictions DISABLE ROW LEVEL SECURITY;
-ALTER TABLE trade_signals DISABLE ROW LEVEL SECURITY;
-ALTER TABLE blockchain_blocks DISABLE ROW LEVEL SECURITY;
-5. Import Data
-Unduh dataset ETH OHLCV (Parquet) dari Zenodo, letakkan ETH_OHLCV_1h.parquet di root project, lalu:
+### 4. Database Setup
 
-bash
+1. Open your Supabase project.
+2. Navigate to SQL Editor.
+3. Execute the SQL script from `database/schema.sql`.
+4. Verify that the required tables have been created.
+
+### 5. Import Historical Data
+
+Place the ETH OHLCV Parquet dataset in the project root directory.
+
+Run:
+
+```bash
 python data/scripts/download.py
-Untuk update data terbaru (via mirror Binance yang tidak diblokir):
+```
 
-bash
+To update market data:
+
+```bash
 python data/scripts/update_vision_rest.py
-Cara Menjalankan
-Latih Model
-bash
+```
+
+---
+
+## Running the Project
+
+### Model Training
+
+```bash
 python ml/train.py
-Output: akurasi test, classification report, feature importance. Model disimpan di ml/models/rf_eth_1h.pkl.
+```
 
-Prediksi
-bash
+Trains the Random Forest classifier using a chronological training/testing split.
+
+### Generate Predictions
+
+```bash
 python ml/predict.py
-Mengambil 200 baris terbaru, menghitung fitur, memprediksi arah, menyimpan ke model_predictions.
+```
 
-Generate Sinyal
-bash
+Processes recent historical data and generates direction predictions.
+
+### Generate Experimental Classifications
+
+```bash
 python ml/generate_signal.py
-Mengubah prediksi terbaru jadi sinyal BUY/SELL/WAIT (threshold: P(up) ≥ 0.60 → BUY, ≤ 0.40 → SELL, else WAIT).
+```
 
-Catat ke Blockchain
-bash
+Converts prediction probabilities into experimental BUY, SELL, or WAIT labels.
+
+### Blockchain Audit Trail
+
+```bash
 python blockchain/recorder.py
-Mencatat sinyal yang belum punya block_hash ke blockchain, lalu memverifikasi integritas chain.
+```
 
-Backtest
-bash
+Records eligible prediction entries and verifies blockchain hash integrity.
+
+### Walk-Forward Backtesting
+
+```bash
 python ml/backtest.py
-Backtest walk-forward: hanya di periode test (20% terakhir), eksekusi sinyal di bar berikutnya.
+```
 
-Jalankan API
-bash
+Evaluates model behavior on chronological test data.
+
+### Start REST API
+
+```bash
 uvicorn app.main:app --reload
-Buka http://127.0.0.1:8000/docs untuk Swagger UI.
+```
 
-Endpoint API
-Method	Endpoint	Deskripsi
-GET	/	Info API
-GET	/health	Health check
-GET	/predict/{ticker}	Prediksi terbaru
-GET	/signals/{ticker}?limit=N	Riwayat sinyal
-GET	/ohlcv/{ticker}?limit=N	Data OHLCV terbaru
-Contoh:
+API documentation:
 
-bash
+```text
+http://127.0.0.1:8000/docs
+```
+
+---
+
+## REST API Endpoints
+
+| Method | Endpoint | Description |
+|---|---|---|
+| GET | `/` | API information |
+| GET | `/health` | Health check |
+| GET | `/predict/{ticker}` | Latest prediction |
+| GET | `/signals/{ticker}?limit=N` | Classification history |
+| GET | `/ohlcv/{ticker}?limit=N` | Latest OHLCV records |
+
+Example request:
+
+```bash
 curl http://127.0.0.1:8000/predict/ETH
-Hasil Backtest
-In-Sample (data leakage — tidak valid)
-Metrik	Nilai
-Return strategi	+36.223%
-Return buy&hold	+1.368%
-Win rate	70,3%
-Jumlah trade	903
-Hasil ini menyesatkan karena model diuji pada data yang sama dengan data training.
+```
 
-Walk-Forward (valid — hasil sebenarnya)
-Metrik	Nilai
-Periode test	2025-04-06 – 2026-07-30
-Return strategi	−36,86%
-Return buy&hold	+21,84%
-Selisih	−58,69%
-Win rate	53,3%
-Jumlah trade	121
-Max drawdown	−67,98%
-Kesimpulan: Model dengan akurasi 52% tidak punya edge nyata untuk trading. Strategi kalah jauh dari buy-and-hold. Ini temuan yang jujur dan justru lebih berharga daripada angka in-sample yang bagus.
+---
 
-Keterbatasan & Catatan
-Akurasi model hanya ~52% — hampir setara random untuk prediksi 1 jam.
+## Backtesting Results
 
-Model reaktif, bukan prediktif — prediksi DOWN muncul setelah tren turun terjadi, bukan sebelumnya.
+The project includes two evaluation approaches to demonstrate the importance of proper time-based validation.
 
-Blockchain ini bukan blockchain produksi — tidak ada konsensus, jaringan desentralisasi, atau proof-of-work. Hanya struktur data berantai dengan hash untuk audit trail.
+### In-Sample Evaluation
 
-RLS dimatikan untuk development. Jangan dipakai di produksi tanpa policy yang proper.
+<sub>Not a valid measure of future predictive performance due to data leakage.</sub>
 
-Data Binance diambil via data-api.binance.vision karena api.binance.com diblokir di beberapa jaringan.
+| Metric | Result |
+|---|---:|
+| Strategy Return | +36.223% |
+| Buy & Hold Return | +1.368% |
+| Win Rate | 70.3% |
+| Number of Trades | 903 |
 
-Ide Pengembangan Lanjutan
-□ Tambah fitur teknikal (RSI, MACD, Bollinger Bands)
-□ Coba model lain (XGBoost, LightGBM, LSTM)
-□ Prediksi horizon lebih panjang (4h, 1d)
-□ Long-short strategy (short saat prediksi DOWN)
-□ Walk-forward dengan retraining periodik
-□ Unit tests untuk blockchain dan sinyal
-□ Frontend dashboard (React/Next.js)
-Lisensi
-MIT — bebas dipakai untuk pembelajaran.
+### Walk-Forward Evaluation
 
-text
+<sub>Chronological out-of-sample evaluation.</sub>
 
-### Setelah Itu
+| Metric | Result |
+|---|---:|
+| Test Period | 2025-04-06 – 2026-07-30 |
+| Strategy Return | -36.86% |
+| Buy & Hold Return | +21.84% |
+| Difference | -58.69% |
+| Win Rate | 53.3% |
+| Number of Trades | 121 |
+| Maximum Drawdown | -67.98% |
 
-Tinggal **tests** kalau mau. Tests berguna buat memastikan:
-- Blockchain mendeteksi tamper (kalau data blok diubah, `verify_chain` gagal)
-- Ambang batas sinyal benar (P(up) ≥ 0.60 → BUY, ≤ 0.40 → SELL, else WAIT)
+### Analysis
 
-Mau lanjut ke tests, atau README-nya sudah cukup? 🚀
+The walk-forward evaluation shows that the model did not outperform the buy-and-hold benchmark during the tested period.
+
+With approximately 52% classification accuracy, the model demonstrated limited predictive ability.
+
+This result highlights an important machine learning principle:
+
+**A model that performs well during training does not necessarily generalize to unseen data.**
+
+---
+
+## Limitations
+
+- The model has limited predictive performance.
+- Historical patterns may not represent future market behavior.
+- The model may react to existing trends rather than anticipate them.
+- Backtesting results depend on the dataset, assumptions, and evaluation period.
+- The blockchain implementation is a simplified hash-linked data structure, not a decentralized production blockchain.
+- Database security policies require proper configuration before deployment.
+- The project does not establish a reliable financial trading strategy.
+
+---
+
+## Future Development
+
+- [ ] Add additional technical indicators such as RSI and MACD.
+- [ ] Experiment with alternative machine learning models.
+- [ ] Improve feature engineering.
+- [ ] Expand model evaluation across different time periods.
+- [ ] Improve blockchain integrity verification.
+- [ ] Expand automated testing.
+- [ ] Develop a dedicated frontend dashboard.
+- [ ] Improve API documentation and error handling.
+
+---
+
+## License
+
+MIT License.
+
+This project is provided for educational and research purposes.
+
+---
+
+**Developed by [Farel886](https://github.com/Farel886)**
+
+*Exploring Machine Learning, Data Engineering, and Blockchain Technology.*
