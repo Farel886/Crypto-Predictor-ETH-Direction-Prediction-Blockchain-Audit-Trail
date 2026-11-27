@@ -1,18 +1,28 @@
-# Environment variables
+# Environment
 .env
-.env.*
-!.env.example
+.env.local
+.env.*.local
 
-# Dependencies
-node_modules/
-venv/
-.venv/
+# Python
 __pycache__/
-
-# Build files
-dist/
-build/
-.next/
-
-# Python cache
 *.pyc
+.venv/
+venv/
+
+# Node
+node_modules/
+.next/
+frontend/.next/
+frontend/node_modules/
+
+# Model & hasil
+ml/models/*.pkl
+ml/backtest_results/
+data/raw/
+data/proses/
+
+# Log
+*.log
+out.txt
+backtest_out.txt
+update_out.txt

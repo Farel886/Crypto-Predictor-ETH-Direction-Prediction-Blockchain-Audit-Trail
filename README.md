@@ -1,323 +1,327 @@
-# Crypto Predictor
-### ETH Direction Prediction & Blockchain Audit Trail
+# Crypto Predictor — ETH/BTC/SOL Direction Prediction with Blockchain Audit Trail
 
-An educational machine learning project for analyzing Ethereum (ETH) market direction using historical OHLCV data, Random Forest classification, and a hash-based blockchain audit trail.
+A machine learning pipeline for predicting short-term cryptocurrency price direction (up/down), generating BUY/SELL/WAIT trading signals, and recording every signal in a lightweight blockchain-based audit trail.
 
-The project combines data processing, machine learning, database integration, backtesting, and REST API development into one system.
+> **Disclaimer:** This project is intended for educational and experimental purposes only. The predictive model has not demonstrated a reliable trading edge (see [Backtest Results](#backtest-results)). **Do not use it for live trading with real funds.**
 
-> **Disclaimer:** This project is intended for educational and experimental purposes only. Its predictive performance has not demonstrated a reliable trading advantage. It is not financial advice and should not be used to make real-money trading decisions.
+---
+
+## Table of Contents
+
+- [Overview](#overview)
+- [Features](#features)
+- [Architecture](#architecture)
+- [Database Schema](#database-schema)
+- [Project Structure](#project-structure)
+- [Prerequisites](#prerequisites)
+- [Installation](#installation)
+- [Configuration](#configuration)
+- [Usage](#usage)
+- [API Reference](#api-reference)
+- [Backtest Results](#backtest-results)
+- [Limitations](#limitations)
+- [Roadmap](#roadmap)
+- [License](#license)
 
 ---
 
 ## Overview
 
-Crypto Predictor explores whether historical Ethereum market data can be used to classify short-term price direction.
+This project implements an end-to-end pipeline for cryptocurrency direction prediction:
 
-The system processes historical OHLCV data, generates technical features, trains a Random Forest model, and records generated model outputs in a simple blockchain-inspired audit trail.
-
-### Key Features
-
-- **Machine Learning:** Random Forest classification for ETH price direction.
-- **Market Data:** Historical ETH OHLCV data covering 2020–2026.
-- **Feature Engineering:** Returns, moving averages, volatility, and volume-related features.
-- **Signal Classification:** BUY, SELL, and WAIT labels based on prediction probabilities, for experimental analysis only.
-- **Blockchain Audit Trail:** SHA-256 hashing to verify the integrity of recorded prediction entries.
-- **Walk-Forward Backtesting:** Time-based evaluation designed to avoid training on future data.
-- **REST API:** FastAPI endpoints for accessing predictions, signal records, and OHLCV data.
-- **Database Integration:** Supabase PostgreSQL for structured data storage.
+1. **Data ingestion** — historical OHLCV data (1-hour candles) for ETH, BTC, and SOL, stored in Supabase (PostgreSQL).
+2. **Feature engineering** — returns, moving averages, volatility, volume ratios, RSI (14), and MACD.
+3. **Model training** — per-symbol XGBoost classifiers with a time-based 80/20 train/test split.
+4. **Signal generation** — probability thresholds mapped to BUY / SELL / WAIT signals.
+5. **Audit trail** — every signal is recorded in a SHA-256 hash chain (blockchain) for immutability.
+6. **Backtesting** — walk-forward long-short simulation with transaction fees and stop-loss.
+7. **Interfaces** — FastAPI REST endpoints, a Streamlit dashboard, and a Next.js frontend.
 
 ---
 
-## Technology Stack
+## Features
 
-| Category | Technology |
+| Category | Details |
 |---|---|
-| Programming Language | Python |
-| Machine Learning | Scikit-learn |
-| Model | Random Forest |
-| Backend API | FastAPI |
-| API Server | Uvicorn |
-| Database | Supabase / PostgreSQL |
-| Blockchain Integrity | SHA-256 |
-| Data Format | Parquet |
-| Data Source | Binance Data API |
+| **Data** | ETH (2020–2026, 60,000+ rows), BTC and SOL (2024–2026, 25,000+ rows), 1-hour OHLCV |
+| **Model** | XGBoost per symbol; features include RSI-14 and MACD |
+| **Signals** | BUY / SELL / WAIT based on configurable probability thresholds |
+| **Audit** | SHA-256 hash chain with tamper detection |
+| **Backtest** | Walk-forward, long-short, 0.1% fee, configurable stop-loss |
+| **API** | FastAPI with automatic Swagger documentation |
+| **Dashboard** | Streamlit — candlestick, per-candle volume, Isolation Forest outlier detection |
+| **Frontend** | Next.js — queries Supabase directly |
+| **Tests** | 10 unit tests (6 blockchain, 4 signal logic) |
 
 ---
 
-## System Architecture
+## Architecture
+Data Source (Supabase / PostgreSQL)
+│
+▼
+Feature Engineering (returns, MA, volatility, volume, RSI, MACD)
+│
+▼
+XGBoost Classifier → Direction (up / down)
+│
+▼
+Threshold Mapping → Signal (BUY / SELL / WAIT)
+│
+▼
+Blockchain Audit Trail + trade_signals table
+│
+▼
+FastAPI · Streamlit Dashboard · Next.js Frontend
 
-```text
-Historical ETH OHLCV Data
-          |
-          v
-   Data Processing
-          |
-          v
-  Feature Engineering
-          |
-          v
-   Random Forest
-          |
-          v
- Direction Prediction
-       UP / DOWN
-          |
-          v
- Probability Classification
-          |
-          v
- Experimental Labels
-  BUY / SELL / WAIT
-          |
-          v
-  Blockchain Audit Trail
-          |
-          v
- Supabase PostgreSQL
-          |
-          v
-      FastAPI
-          |
-          v
-     REST API
-```
+text
+
+---
+
+## Database Schema
+
+| Table | Primary Key | Foreign Key(s) |
+|---|---|---|
+| `symbols` | `id` | — |
+| `ohlcv_data` | `id` | `symbol_id → symbols.id` |
+| `model_predictions` | `id` | `symbol_id → symbols.id` |
+| `trade_signals` | `id` | `prediction_id → model_predictions.id`, `symbol_id → symbols.id` |
+| `blockchain_blocks` | `index` | — |
+
+The DDL is defined in `database/schema.sql`.
+
+---
 
 ## Project Structure
-
-```text
-Crypto-Predictor/
-│
-├── app/
-│   ├── main.py
-│   └── routes.py
-│
-├── blockchain/
-│   ├── block.py
-│   ├── chain.py
-│   └── recorder.py
-│
-├── data/
-│   ├── raw/
-│   ├── proses/
-│   └── scripts/
-│       ├── download.py
-│       └── update_vision_rest.py
-│
-├── database/
-│   ├── schema.sql
-│   └── client.py
-│
-├── ml/
-│   ├── train.py
-│   ├── predict.py
-│   ├── generate_signal.py
-│   ├── backtest.py
-│   └── models/
-│
-├── notenooks/
-│
-├── tests/
-│
+crypto-predictor/
+├── .env # Supabase credentials (not committed)
 ├── requirements.txt
-├── .gitignore
-└── README.md
-```
+├── ETH_OHLCV_1h.parquet # Initial ETH dataset (from Zenodo)
+├── data/
+│ ├── raw/
+│ ├── proses/
+│ └── scripts/
+│ ├── download.py # Import Parquet into Supabase
+│ └── update_vision_rest.py # Update data via data-api.binance.vision
+├── database/
+│ ├── schema.sql # DDL and seed data
+│ └── client.py # supabase-py wrapper
+├── ml/
+│ ├── train.py # Train XGBoost (RSI/MACD features)
+│ ├── predict.py # Predict latest data
+│ ├── generate_signal.py # Map probability to signal
+│ ├── backtest.py # Walk-forward long-short backtest
+│ └── models/ # xgb_{eth,btc,sol}_1h.pkl
+├── blockchain/
+│ ├── block.py # Block class (SHA-256)
+│ ├── chain.py # SimpleBlockchain class
+│ └── recorder.py # Record signals to blockchain
+├── app/
+│ ├── main.py # FastAPI entry point
+│ ├── routes.py # API endpoints
+│ └── dashboard.py # Streamlit dashboard
+├── frontend/ # Next.js (queries Supabase directly)
+│ ├── app/page.js
+│ └── lib/supabase.js
+└── tests/
+├── test_blockchain.py # 6 tests
+└── test_signal.py # 4 tests
 
-## Database Design
+text
 
-The project uses Supabase PostgreSQL to store market data, predictions, experimental classifications, and blockchain records.
+---
 
-| Table | Primary Key | Purpose |
-|---|---|---|
-| `symbols` | `id` | Asset information |
-| `ohlcv_data` | `id` | Historical market data |
-| `model_predictions` | `id` | Machine learning predictions |
-| `trade_signals` | `id` | Experimental classification records |
-| `blockchain_blocks` | `index` | Blockchain audit records |
+## Prerequisites
 
-### Database Relationships
-
-- `ohlcv_data.symbol_id` → `symbols.id`
-- `model_predictions.symbol_id` → `symbols.id`
-- `trade_signals.prediction_id` → `model_predictions.id`
-- `trade_signals.symbol_id` → `symbols.id`
+- Python 3.10 or later
+- Node.js 20.9 or later (for the Next.js frontend)
+- A free [Supabase](https://supabase.com) account
 
 ---
 
 ## Installation
 
-### Requirements
-
-- Python 3.10 or newer
-- Git
-- Supabase account
-- Internet connection
-
-### 1. Clone Repository
+### 1. Clone the repository
 
 ```bash
-git clone https://github.com/Farel886/Crypto-Predictor-ETH-Direction-Prediction-Blockchain-Audit-Trail.git
-
-cd Crypto-Predictor-ETH-Direction-Prediction-Blockchain-Audit-Trail
-```
-
-### 2. Install Dependencies
-
-```bash
+git clone <repository-url>
+cd crypto-predictor
+2. Install Python dependencies
+bash
 pip install -r requirements.txt
-```
+Minimum requirements.txt:
 
-### 3. Environment Configuration
-
-Create a `.env` file in the project root directory.
-
-```env
+text
+supabase>=2.0.0
+python-dotenv>=1.0.0
+pandas>=2.0.0
+pyarrow>=14.0.0
+scikit-learn>=1.3.0
+xgboost>=2.0.0
+joblib>=1.3.0
+requests>=2.31.0
+fastapi>=0.110.0
+uvicorn>=0.29.0
+streamlit>=1.35.0
+plotly>=5.20.0
+pytest>=8.0.0
+3. Install frontend dependencies
+bash
+cd frontend
+npm install
+cd ..
+Configuration
+Backend — .env (project root)
+env
 SUPABASE_URL=https://<project-ref>.supabase.co
-SUPABASE_KEY=<your-supabase-key>
-```
+SUPABASE_KEY=<anon-public-key>
+Obtain these values from Supabase → Project Settings → API.
 
-Replace the placeholders with your own Supabase project credentials.
+Frontend — frontend/.env.local
+env
+NEXT_PUBLIC_SUPABASE_URL=https://<project-ref>.supabase.co
+NEXT_PUBLIC_SUPABASE_ANON_KEY=<anon-public-key>
+Use the anon/public key only. Never expose the service_role key in a client application.
 
-**Security Notes:**
-- Never commit `.env` to GitHub.
-- Never expose secret keys or private credentials.
-- Use appropriate Supabase Row Level Security policies.
-- Do not use administrative service-role keys in public-facing applications.
+Database setup
+Open Supabase → SQL Editor.
 
-### 4. Database Setup
+Execute the contents of database/schema.sql.
 
-1. Open your Supabase project.
-2. Navigate to SQL Editor.
-3. Execute the SQL script from `database/schema.sql`.
-4. Verify that the required tables have been created.
+If row-level security blocks inserts or reads during development, disable it:
 
-### 5. Import Historical Data
+sql
+ALTER TABLE symbols DISABLE ROW LEVEL SECURITY;
+ALTER TABLE ohlcv_data DISABLE ROW LEVEL SECURITY;
+ALTER TABLE model_predictions DISABLE ROW LEVEL SECURITY;
+ALTER TABLE trade_signals DISABLE ROW LEVEL SECURITY;
+ALTER TABLE blockchain_blocks DISABLE ROW LEVEL SECURITY;
+Data ingestion
+ETH (Zenodo dataset):
 
-Place the ETH OHLCV Parquet dataset in the project root directory.
+Download ETH_OHLCV_Pack.zip from Zenodo.
+
+Extract ETH_OHLCV_1h.parquet into the project root.
 
 Run:
 
-```bash
+bash
 python data/scripts/download.py
-```
+BTC and SOL (Binance Vision mirror):
 
-To update market data:
-
-```bash
+bash
 python data/scripts/update_vision_rest.py
-```
+This script uses data-api.binance.vision, which is not subject to the geo-restrictions that affect api.binance.com in some networks.
 
----
+Usage
+Train models
+bash
+python ml/train.py ETH
+python ml/train.py BTC
+python ml/train.py SOL
+Outputs accuracy, classification report, and feature importance. Models are saved to ml/models/xgb_<ticker>_1h.pkl.
 
-## Running the Project
+Generate predictions
+bash
+python ml/predict.py ETH
+python ml/predict.py BTC
+python ml/predict.py SOL
+Fetches the latest 200 bars, computes features, predicts direction, and stores the result in model_predictions.
 
-### Model Training
+Generate trading signals
+bash
+python ml/generate_signal.py ETH
+python ml/generate_signal.py BTC
+python ml/generate_signal.py SOL
+Default thresholds: P(up) ≥ 0.55 → BUY, P(up) ≤ 0.45 → SELL, otherwise WAIT.
 
-```bash
-python ml/train.py
-```
-
-Trains the Random Forest classifier using a chronological training/testing split.
-
-### Generate Predictions
-
-```bash
-python ml/predict.py
-```
-
-Processes recent historical data and generates direction predictions.
-
-### Generate Experimental Classifications
-
-```bash
-python ml/generate_signal.py
-```
-
-Converts prediction probabilities into experimental BUY, SELL, or WAIT labels.
-
-### Blockchain Audit Trail
-
-```bash
+Record signals to the blockchain
+bash
 python blockchain/recorder.py
-```
+Records any signal without a block_hash and verifies chain integrity.
 
-Records eligible prediction entries and verifies blockchain hash integrity.
+Run the backtest
+bash
+python ml/backtest.py ETH
+python ml/backtest.py BTC 0.52 0.48
+python ml/backtest.py SOL 0.52 0.48
+Optional arguments: BUY threshold, SELL threshold.
 
-### Walk-Forward Backtesting
-
-```bash
-python ml/backtest.py
-```
-
-Evaluates model behavior on chronological test data.
-
-### Start REST API
-
-```bash
+Start the API
+bash
 uvicorn app.main:app --reload
-```
+Swagger UI: http://127.0.0.1:8000/docs
 
-API documentation:
+Start the Streamlit dashboard
+bash
+streamlit run app/dashboard.py
+Dashboard: http://localhost:8501
 
-```text
-http://127.0.0.1:8000/docs
-```
+Start the Next.js frontend
+bash
+cd frontend
+npm run dev
+Frontend: http://localhost:3000
 
----
+Run the tests
+bash
+pytest tests/ -v
+Expected: 10 passed.
 
-## REST API Endpoints
+API Reference
+Method	Endpoint	Description
+GET	/	API information
+GET	/health	Health check
+GET	/predict/{ticker}	Latest prediction
+GET	/signals/{ticker}?limit=N	Recent signals
+GET	/ohlcv/{ticker}?limit=N	Recent OHLCV data
+Example:
 
-| Method | Endpoint | Description |
-|---|---|---|
-| GET | `/` | API information |
-| GET | `/health` | Health check |
-| GET | `/predict/{ticker}` | Latest prediction |
-| GET | `/signals/{ticker}?limit=N` | Classification history |
-| GET | `/ohlcv/{ticker}?limit=N` | Latest OHLCV records |
-
-Example request:
-
-```bash
+bash
 curl http://127.0.0.1:8000/predict/ETH
-```
+Backtest Results
+Training — Test Accuracy
+Symbol	Test Period	Accuracy
+ETH	2025-06-24 – 2026-11-06	52.42%
+BTC	2025-06-24 – 2026-11-06	51.46%
+SOL	2026-04-29 – 2026-11-27	50.50%
+Top features across all symbols: close_ma6_ratio, close_open_range, return_3. RSI and MACD rank within the top 10 but are not dominant.
 
----
+Walk-Forward Long-Short Backtest
+Threshold 0.52 / 0.48, stop-loss 20%, fee 0.1% per trade.
 
-## Backtesting Results
+Symbol	Strategy Return	Buy & Hold	Difference	Trades	Max Drawdown
+ETH	−20.47%	−7.36%	−13.11%	556	−27.08%
+BTC	−20.60%	−28.34%	+7.74%	232	−20.98%
+SOL	−20.30%	−13.57%	−6.74%	236	−20.90%
+Interpretation:
 
-The project includes two evaluation approaches to demonstrate the importance of proper time-based validation.
+Only BTC outperformed buy-and-hold (+7.74 percentage points). This reflects a poor buy-and-hold baseline during the test period, not a strong strategy.
 
-### In-Sample Evaluation
+All strategies remain net negative (−20% to −21%), consistent with test accuracy of ~51–52%.
 
-<sub>Not a valid measure of future predictive performance due to data leakage.</sub>
+The 20% stop-loss was triggered once per symbol, after which trading halted for the remainder of the period. This may be too tight.
 
-| Metric | Result |
-|---|---:|
-| Strategy Return | +36.223% |
-| Buy & Hold Return | +1.368% |
-| Win Rate | 70.3% |
-| Number of Trades | 903 |
+Comparison with the Previous Random Forest Model
+Metric	Random Forest (long-only)	XGBoost (long-short)
+ETH accuracy	52.34%	52.42%
+ETH return	−36.86%	−20.47%
+BTC return	—	−20.60% (vs BH −28.34%)
+XGBoost with long-short improves upon the earlier long-only Random Forest baseline, but does not yet produce a profitable strategy.
 
-### Walk-Forward Evaluation
+Limitations
+Test accuracy is approximately 51–52%, close to random for 1-hour direction prediction.
 
-<sub>Chronological out-of-sample evaluation.</sub>
+The model is reactive rather than predictive — downward predictions tend to appear after a downtrend has already begun.
 
-| Metric | Result |
-|---|---:|
-| Test Period | 2025-04-06 – 2026-07-30 |
-| Strategy Return | -36.86% |
-| Buy & Hold Return | +21.84% |
-| Difference | -58.69% |
-| Win Rate | 53.3% |
-| Number of Trades | 121 |
-| Maximum Drawdown | -67.98% |
+The blockchain component is not production-grade — it provides a hash-chained audit log only; it does not implement consensus, decentralization, or proof-of-work.
 
-### Analysis
+Row-level security is disabled for development. Do not deploy without proper policies.
 
-The walk-forward evaluation shows that the model did not outperform the buy-and-hold benchmark during the tested period.
+Binance data is sourced via data-api.binance.vision because api.binance.com is blocked on some networks.
 
-With approximately 52% classification accuracy, the model demonstrated limited predictive ability.
+The Next.js frontend queries Supabase directly (not via FastAPI) to avoid ECONNREFUSED errors in Server Components.
 
+<<<<<<< HEAD
 This result highlights an important machine learning principle:
 
 **A model that performs well during training does not necessarily generalize to unseen data.**
@@ -360,3 +364,14 @@ This project is provided for educational and research purposes.
 **Developed by [Farel886](https://github.com/Farel886)**
 
 *Exploring Machine Learning, Data Engineering, and Blockchain Technology.*
+=======
+Roadmap
+□ Add further technical indicators (Bollinger Bands, ATR, Stochastic Oscillator)
+□ Evaluate alternative models (LightGBM, LSTM, Transformer)
+□ Extend prediction horizons (4h, 1d)
+□ Implement trailing stop-loss and position sizing
+□ Add periodic retraining in the walk-forward loop
+□ Deploy: Next.js to Vercel, Streamlit to Streamlit Cloud, FastAPI to Railway
+□ Add candlestick chart to the Next.js frontend (lightweight-charts or recharts)
+□ Select long-only vs long-short per symbol based on backtest results
+>>>>>>> bcd64a4 (Add frontend, dashboard, XGBoost models, update README)
