@@ -1,6 +1,9 @@
 """
 database/client.py
 Wrapper Supabase biar kode lain tinggal panggil fungsi simpel.
+Mendukung dua sumber kredensial:
+1. File .env lokal (untuk development)
+2. Streamlit Secrets (untuk deploy di Streamlit Cloud)
 """
 import os
 from datetime import datetime
@@ -12,8 +15,20 @@ load_dotenv()
 SUPABASE_URL = os.getenv("SUPABASE_URL")
 SUPABASE_KEY = os.getenv("SUPABASE_KEY")
 
+# Fallback ke Streamlit Secrets kalau .env tidak ada (misal di Streamlit Cloud)
 if not SUPABASE_URL or not SUPABASE_KEY:
-    raise ValueError("SUPABASE_URL dan SUPABASE_KEY harus ada di .env")
+    try:
+        import streamlit as st
+        SUPABASE_URL = SUPABASE_URL or st.secrets.get("SUPABASE_URL")
+        SUPABASE_KEY = SUPABASE_KEY or st.secrets.get("SUPABASE_KEY")
+    except Exception:
+        pass
+
+if not SUPABASE_URL or not SUPABASE_KEY:
+    raise ValueError(
+        "SUPABASE_URL dan SUPABASE_KEY tidak ditemukan. "
+        "Set di .env (lokal) atau di Streamlit Secrets (cloud)."
+    )
 
 supabase: Client = create_client(SUPABASE_URL, SUPABASE_KEY)
 
@@ -47,8 +62,8 @@ def insert_ohlcv(ticker: str, rows: list[dict]):
 
 def get_ohlcv(ticker: str, limit: int = 60000, latest: bool = False):
     """
-    latest=False → urut dari paling lama (training)
-    latest=True  → urut dari paling baru (prediksi), hasil dibalik jadi naik
+    latest=False -> urut dari paling lama (training)
+    latest=True  -> urut dari paling baru (prediksi), hasil dibalik jadi naik
     """
     symbol_id = get_symbol_id(ticker)
     all_rows = []
@@ -185,6 +200,9 @@ def get_all_blocks():
     return res.data
 
 
+# ============================================
+# TEST MANUAL
+# ============================================
 if __name__ == "__main__":
     print("Symbols:", get_all_symbols())
     print("ETH id:", get_symbol_id("ETH"))
