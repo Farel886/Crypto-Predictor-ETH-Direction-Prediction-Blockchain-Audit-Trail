@@ -1,10 +1,12 @@
 """
 app/dashboard.py
 Dashboard Streamlit: grafik candle + volume per candle + deteksi outlier.
-Jalankan: streamlit run app/dashboard.py
+Mendukung deploy di Streamlit Cloud (baca secrets) dan lokal (baca .env).
+Jalankan lokal: streamlit run app/dashboard.py
 """
 import sys
 import os
+
 sys.path.append(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 
 import streamlit as st
@@ -16,8 +18,8 @@ from sklearn.ensemble import IsolationForest
 
 from database.client import get_ohlcv, get_predictions, get_signals
 
-st.set_page_config(page_title="Crypto Predictor ETH", page_icon="📈", layout="wide")
-st.title("📈 Crypto Predictor — ETH")
+st.set_page_config(page_title="Crypto Predictor", page_icon="📈", layout="wide")
+st.title("📈 Crypto Predictor")
 st.caption("Candle + volume per candle + deteksi outlier (Isolation Forest)")
 
 # Sidebar
@@ -31,9 +33,13 @@ contamination = st.sidebar.slider(
 
 # Ambil data
 with st.spinner("Loading data..."):
-    ohlcv = get_ohlcv(ticker, limit=limit, latest=True)
-    preds = get_predictions(ticker, limit=5)
-    signals = get_signals(ticker, limit=20)
+    try:
+        ohlcv = get_ohlcv(ticker, limit=limit, latest=True)
+        preds = get_predictions(ticker, limit=5)
+        signals = get_signals(ticker, limit=20)
+    except Exception as e:
+        st.error(f"Gagal mengambil data dari Supabase: {e}")
+        st.stop()
 
 if not ohlcv:
     st.error(f"Data OHLCV untuk {ticker} kosong.")
@@ -56,7 +62,7 @@ iso = IsolationForest(
     random_state=42,
     n_estimators=100,
 )
-df["outlier"] = iso.fit_predict(features) == -1  # True = outlier
+df["outlier"] = iso.fit_predict(features) == -1
 
 n_outliers = int(df["outlier"].sum())
 
@@ -64,9 +70,9 @@ n_outliers = int(df["outlier"].sum())
 # METRIK UTAMA
 # ============================================
 col1, col2, col3, col4 = st.columns(4)
-last_price = df["close"].iloc[-1]
-prev_price = df["close"].iloc[-2] if len(df) > 1 else last_price
-change = (last_price - prev_price) / prev_price * 100
+last_price = float(df["close"].iloc[-1])
+prev_price = float(df["close"].iloc[-2]) if len(df) > 1 else last_price
+change = (last_price - prev_price) / prev_price * 100 if prev_price else 0.0
 
 col1.metric("Harga terakhir", f"${last_price:,.2f}", f"{change:+.2f}%")
 col2.metric("Data terakhir", df.index[-1].strftime("%d %b %Y %H:%M"))
@@ -74,7 +80,11 @@ col3.metric("Outlier terdeteksi", f"{n_outliers} bar", f"{n_outliers/len(df)*100
 
 if preds:
     p = preds[0]
-    col4.metric("Prediksi", p["predicted_direction"].upper(), f"conf {float(p['probability'])*100:.1f}%")
+    col4.metric(
+        "Prediksi",
+        str(p.get("predicted_direction", "—")).upper(),
+        f"conf {float(p.get('probability', 0))*100:.1f}%",
+    )
 else:
     col4.metric("Prediksi", "—")
 
@@ -91,19 +101,17 @@ fig = make_subplots(
     subplot_titles=("Harga", "Volume per candle"),
 )
 
-# Candle
 fig.add_trace(
     go.Candlestick(
         x=df.index,
         open=df["open"], high=df["high"], low=df["low"], close=df["close"],
-        name="ETH",
+        name=ticker,
         increasing_line_color="#26a69a",
         decreasing_line_color="#ef5350",
     ),
     row=1, col=1,
 )
 
-# Volume per candle (warna ikut arah candle)
 colors = np.where(df["close"] >= df["open"], "#26a69a", "#ef5350")
 fig.add_trace(
     go.Bar(
@@ -116,7 +124,6 @@ fig.add_trace(
     row=2, col=1,
 )
 
-# Highlight outlier (kalau dicentang)
 if show_outliers and n_outliers > 0:
     outlier_df = df[df["outlier"]]
     fig.add_trace(
@@ -162,27 +169,34 @@ with st.expander(f"Lihat {n_outliers} bar yang terdeteksi outlier"):
         st.info("Tidak ada outlier dengan sensitivitas saat ini.")
 
 # ============================================
-# TABEL SINYAL & PREDIKSI
+# RIWAYAT SINYAL
 # ============================================
 st.subheader("Riwayat Sinyal")
 if signals:
     sig_df = pd.DataFrame(signals)
-    sig_df["block_hash_short"] = sig_df["block_hash"].apply(
-        lambda x: x[:12] + "..." if x else "—"
-    )
-    st.dataframe(
-        sig_df[["id", "signal", "price", "block_hash_short", "created_at"]],
-        use_container_width=True,
-    )
+
+    def shorten_hash(x):
+        if isinstance(x, str) and x:
+            return x[:12] + "..."
+        return "—"
+
+    sig_df["block_hash_short"] = sig_df["block_hash"].apply(shorten_hash)
+
+    # Pastikan kolom yang ditampilkan ada
+    cols_to_show = ["id", "signal", "price", "block_hash_short", "created_at"]
+    cols_available = [c for c in cols_to_show if c in sig_df.columns]
+    st.dataframe(sig_df[cols_available], use_container_width=True)
 else:
     st.info("Belum ada sinyal.")
 
+# ============================================
+# RIWAYAT PREDIKSI
+# ============================================
 st.subheader("Riwayat Prediksi")
 if preds:
     pred_df = pd.DataFrame(preds)
-    st.dataframe(
-        pred_df[["id", "predicted_direction", "probability", "model_version", "timestamp"]],
-        use_container_width=True,
-    )
+    cols_to_show = ["id", "predicted_direction", "probability", "model_version", "timestamp"]
+    cols_available = [c for c in cols_to_show if c in pred_df.columns]
+    st.dataframe(pred_df[cols_available], use_container_width=True)
 else:
     st.info("Belum ada prediksi.")
